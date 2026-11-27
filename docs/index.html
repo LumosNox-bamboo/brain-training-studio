@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#19152a">
+  <meta name="description" content="五项脑力挑战的个人训练站，包含 25 个训练阶段、计时模拟和错题复盘。">
+  <title>脑力练习场</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="course.js"></script>
+  <script defer src="puzzles.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="shell">
+    <div class="header-inner">
+      <button class="brand" data-nav="home"><span class="brand-mark" aria-hidden="true">✳</span>脑力练习场</button>
+      <nav aria-label="主导航">
+        <button data-nav="home">训练</button>
+        <button data-nav="records">复盘</button>
+        <button data-nav="sources">题型资料</button>
+      </nav>
+      <button class="settings-link" data-action="settings">计划设置</button>
+    </div>
+  </header>
+  <main id="app"></main>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <noscript>请启用浏览器的 JavaScript 后重新打开。</noscript>
+</body>
+</html>
