@@ -218,6 +218,8 @@ select { background: #fff; border: 1px solid #cbc0d8; padding: 7px 10px; border-
 .feedback { margin: 12px auto 0; padding: 8px 13px; text-align: center; color: #5b367d; background: #f2eafc; border-radius: 9px; }
 .feedback.success { background: #e4f5e8; color: #20573c; }
 .feedback.error { background: #fbeaf0; color: #853650; }
+.practice-feedback { margin-top: 10px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 9px; }
+.practice-feedback p + p { color: var(--muted); font-size: .88rem; }
 .board-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px; }
 .board-pair h3, .flash-zone h3, .fold-target h3, .fold-instructions h3 { font-size: .97rem; text-align: center; margin-bottom: 8px; }
 .board-pair h4 { font-size: .88rem; text-align: center; margin-bottom: 5px; }

@@ -295,6 +295,22 @@ function testProcess(task, rounds) {
   return '答错 ' + submitted.filter(r => !r.correct).length + ' 题';
 }
 
+function slideStepText(moves, reference, correct) {
+  const moved = '移动 ' + moves + ' 步';
+  if (!reference) return moved;
+  if (!reference.proven) return moved + ' · 已知可行解 ' + reference.steps + ' 步';
+  const difference = moves - reference.steps;
+  const result = !correct ? '' : difference === 0 ? ' · 达到最少步数' : ' · 比最少多 ' + difference + ' 步';
+  return moved + ' · 本题最少 ' + reference.steps + ' 步' + result;
+}
+
+function trialProcess(round) {
+  if (round.task === 'slide') return slideStepText(round.moves, round.stepReference, round.correct);
+  if (round.task === 'gcd') return '有效 ' + round.moves + ' 次 · 无效 ' + round.errors + ' 次';
+  if (round.task === 'fold' || round.skip) return '—';
+  return testProcess(round.task, [round]);
+}
+
 const testTime = time => time === null ? '—' : time.toFixed(1) + ' 秒';
 const testDate = date => new Date(date).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
 
@@ -335,8 +351,8 @@ function renderTests() {
     }).join('')}</div>
     <p class="lede records-head">全对题中位用时只取答对的题。累计作答用时包含跳过前花的时间，扣除暂停和题间停留。一秒快门从图案消失后开始计还原时间。每项只有 ${test.spec.perTask} 道，结合全对和跳过题数看用时。</p>
     <details class="record-list test-trials"><summary>逐题记录</summary>
-      <div class="table-wrap"><table><thead><tr><th>题号</th><th>题型</th><th>结果</th><th>用时</th></tr></thead>
-      <tbody>${test.rounds.map((round, i) => `<tr><td>${i + 1}</td><td>${taskBy(round.task).name}</td><td>${round.skip ? '跳过' : round.correct ? '全对' : '有误'}</td><td>${testTime(round.seconds)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>题号</th><th>题型</th><th>结果</th><th>用时</th><th>本题操作</th></tr></thead>
+      <tbody>${test.rounds.map((round, i) => `<tr><td>${i + 1}</td><td>${taskBy(round.task).name}</td><td>${round.skip ? '跳过' : round.correct ? '全对' : '有误'}</td><td>${testTime(round.seconds)}</td><td>${trialProcess(round)}</td></tr>`).join('')}</tbody></table></div>
     </details>
   </section>`;
 }
@@ -512,7 +528,10 @@ function accrue(now = Date.now()) {
 function closeFlash() {
   clearTimeout(flashTimer);
   flashTimer = 0;
-  if (active?.round.phase === 'expose') active.round.phase = active.mode === 'mock' ? 'recall' : 'ready';
+  if (active?.round.phase === 'expose') {
+    active.round.phase = active.mode === 'mock' ? 'recall' : 'ready';
+    active.round.adjusted = true;
+  }
 }
 
 function pausePractice() {
@@ -767,6 +786,33 @@ function foldHtml(p, r) {
     <div class="game-controls">${done ? button('fold-show', r.showFold ? '收起逐步图' : '查看逐步图') : button('submit', '提交', 'primary', !r.selected.length)}</div>`;
 }
 
+function practiceFeedback(p, r) {
+  const attempts = practiceAttempts(active.task, active.level);
+  const firstBySeed = new Map(attempts.map(round => [round.seed, round]));
+  const comparable = attempts.filter(round => round.seed !== r.seed && round === firstBySeed.get(round.seed)
+    && round.correct && !round.skip && !round.hints && !round.adjusted
+    && (active.task !== 'flash' || round.scale === r.scale)
+    && (active.task !== 'fold' || active.level < 3 || round.reverse === p.reverse));
+  const recent = comparable.slice(0, 10);
+  const time = r.milliseconds / 1000;
+  const benchmark = median(recent.map(round => round.seconds));
+  const firstAttempt = attempts.filter(round => round.seed === r.seed).length === 1;
+  let pace = '积累首次独立全对的记录后，这里会显示个人用时参照。';
+  if (benchmark !== null) {
+    pace = '同规格最近 ' + recent.length + ' 道首次独立全对题，中位用时 ' + testTime(benchmark) + '。';
+    if (r.correct && !r.hints && !r.adjusted && firstAttempt) {
+      const delta = Math.round((time - benchmark) * 10) / 10;
+      pace += delta === 0 ? '本题与中位用时相同。' : '本题用时' + (delta < 0 ? '少' : '多') + ' ' + testTime(Math.abs(delta)) + '。';
+    }
+  }
+  let steps = '';
+  if (active.task === 'slide') steps = slideStepText(r.moves, r.stepReference, r.correct);
+  if (active.task === 'gcd') steps = '有效配对 ' + r.moves + ' 次 · 无效配对 ' + r.errors
+    + ' 次 · 本题一条可行解用 ' + p.solution.length + ' 次配对';
+  return `<div class="practice-feedback"><p><strong>本题用时 ${testTime(time)}</strong>${steps ? ' · ' + steps : ''}</p>
+    <p>${pace}</p></div>`;
+}
+
 function renderGame() {
   const task = taskBy(active.task);
   const {round: r} = active;
@@ -801,6 +847,7 @@ function renderGame() {
       : (goalMet ? nextStage + button('next', '继续加练') : button('next', '下一题', 'primary'))
         + (practice ? button('retry', '再做这题') : '');
     content = `<section class="play-card">${boards[active.task](p, r)}${message}
+      ${done && practice ? practiceFeedback(p, r) : ''}
       <div class="play-bottom">
       ${done ? resultActions
         : (!assessmentMode(active.mode) && r.phase === 'answer' && active.task !== 'flash' ? button('hint', '提示') : '') + button('skip', assessmentMode(active.mode) ? '跳过本题' : '跳过并看结果', 'quiet')}
@@ -834,10 +881,13 @@ function finishRound(correct, detail, skip = false, counts = {}) {
   const r = active.round;
   r.phase = 'result';
   r.correct = correct;
+  if (active.task === 'slide' && (active.mode === 'practice' || (active.mode === 'test' && correct))) {
+    r.stepReference = slideStepReference(puzzle(), correct ? r.history.length : Infinity);
+  }
   r.message = (correct ? '全对' : skip ? '已跳过' : '有误') + ' · ' + detail;
   if (active.mode === 'test') {
     tests.current.rounds.push({task: active.task, seed: r.seed, correct, skip, seconds: r.milliseconds / 1000,
-      moves: r.moves, errors: r.errors, ...counts});
+      moves: r.moves, errors: r.errors, stepReference: r.stepReference, ...counts});
     save();
     return;
   }
@@ -852,6 +902,7 @@ function finishRound(correct, detail, skip = false, counts = {}) {
   data.rounds.unshift({
     id: stamp() + '-' + r.seed, task: active.task, level: active.level, mode: active.mode,
     seed: r.seed, scale: r.scale, correct, skip, detail, errors: r.errors, hints: r.hints,
+    adjusted: r.adjusted, reverse: active.task === 'fold' ? puzzle().reverse : undefined,
     seconds: Math.round(r.milliseconds / 100) / 10,
   });
   if (active.mode === 'mock') {
@@ -943,6 +994,7 @@ function undo() {
   const r = active.round;
   const previous = r.history.pop();
   if (!previous) return;
+  r.adjusted = true;
   if (active.task === 'slide') {
     swap(r.board, previous.blank, previous.index);
     r.path = previous.path;
@@ -991,6 +1043,7 @@ function resetPuzzle(retry = true) {
       active.round.errors = previous.errors;
       active.round.hints = previous.hints;
       active.round.moves = previous.moves;
+      active.round.adjusted = true;
     }
   }
   setupRound();

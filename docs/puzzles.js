@@ -95,6 +95,40 @@ function makeSlide(rnd, [size, low, high]) {
   return {size, board, solution: path.slice(0, -1).reverse()};
 }
 
+function slideStepReference(puzzle, completedMoves = Infinity) {
+  const {target, neighbors} = hexBoard(puzzle.size);
+  const upper = Math.min(puzzle.solution.length, completedMoves);
+  const key = board => String.fromCharCode(...board);
+  const searchSide = board => ({
+    depth: 0,
+    visited: new Map([[key(board), 0]]),
+    frontier: [{board, blank: board.indexOf(0)}],
+  });
+  let front = searchSide(puzzle.board);
+  let back = searchSide(target);
+  while (front.depth + back.depth + 1 < upper) {
+    if (front.frontier.length > back.frontier.length) [front, back] = [back, front];
+    const next = [];
+    const depth = front.depth + 1;
+    for (const {board, blank} of front.frontier) {
+      for (const position of neighbors[blank]) {
+        const child = [...board];
+        swap(child, blank, position);
+        const id = key(child);
+        if (front.visited.has(id)) continue;
+        if (back.visited.has(id)) return {steps: depth + back.visited.get(id), proven: true};
+        if (front.visited.size + back.visited.size >= 12000) return {steps: upper, proven: false};
+        front.visited.set(id, depth);
+        next.push({board: child, blank: position});
+      }
+    }
+    front.depth = depth;
+    front.frontier = next;
+  }
+  // The solution gives an upper bound. Disjoint complete search layers rule out every shorter length.
+  return {steps: upper, proven: true};
+}
+
 function gcd(a, b) {
   while (b) [a, b] = [b, a % b];
   return a;
