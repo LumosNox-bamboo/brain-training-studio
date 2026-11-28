@@ -12,7 +12,12 @@ mkdir -p norm-data
 staging=$(mktemp -d norm-data/.sync.XXXXXX)
 trap 'rm -rf -- "$staging"' EXIT
 
-env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID npx --yes wrangler@4.169.0 d1 export RESULTS \
+if [ -x norm-data/wrangler ]; then
+  set -- ./norm-data/wrangler
+else
+  set -- npx --yes wrangler@4.169.0
+fi
+env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID "$@" d1 export RESULTS \
   --remote --config collector/wrangler.jsonc --profile brain-study-personal --table submissions \
   --output "$staging/export.sql" --skip-confirmation
 
