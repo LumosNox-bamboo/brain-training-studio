@@ -8,7 +8,9 @@
 
 GitHub Pages 从 `main` 分支的 `docs/` 发布。可直接打开 `docs/index.html` 进行本地练习，或运行 `node build.mjs` 生成离线单文件 `开始训练.html`。
 
-## 本地分龄采样
+## 分龄采样
+
+[在线固定卷 A1](https://lumosnox-bamboo.github.io/brain-training-studio/?study=A1)可供成年人自愿参与。每人完成同一套 25 题，在线提交进入 Cloudflare 的私有样本库。
 
 使用 Node.js 22.13 或更新版本，在项目目录运行 `node collector/local.mjs`，打开 [本地固定卷 A1](http://127.0.0.1:4173/?study=A1)。本地服务仅监听本机地址。固定卷共 25 题，五项各 5 题，题目、顺序与一秒快门曝光时长统一。
 
@@ -16,7 +18,7 @@ GitHub Pages 从 `main` 分支的 `docs/` 发布。可直接打开 `docs/index.h
 
 [本地统计页](http://127.0.0.1:4173/stats)支持按年龄段、设备筛选答卷。正确率的分母含跳过题。用时和步数取每位参与者全对题的中位数，再汇总参与者的中位数。每个指标达到 50 份有效答卷后显示 P25、P50 和 P75。阈值是试运行规则，百分位描述参与样本。
 
-线上收集端配置完成后，管理员运行 `sh collector/sync-online.sh` 即可刷新统计页的「线上答卷快照」。快照保存在本机，并与本机试测数据分开计算。
+管理员在已配置个人 Cloudflare 授权的本机运行 `sh collector/sync-online.sh`，可刷新统计页的「线上答卷快照」。快照保存在本机，并与本机试测数据分开计算。
 
 ### 本地导出
 

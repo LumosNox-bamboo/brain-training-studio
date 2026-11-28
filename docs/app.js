@@ -1,7 +1,7 @@
 const STORE = 'brain-training-studio-v1';
 const STUDY_URL = './?study=A1';
 const localStudy = window.location?.origin === 'http://127.0.0.1:4173';
-const onlineStudyEndpoint = '';
+const onlineStudyEndpoint = 'https://brain-training-norms.medpath-ai-career.workers.dev/submit';
 const STUDY_ENDPOINT = localStudy ? '/submit'
   : window.location?.origin === 'https://lumosnox-bamboo.github.io' ? onlineStudyEndpoint : '';
 const studyPage = Boolean(window.location && typeof STUDY_FORM !== 'undefined' && new URLSearchParams(window.location.search).get('study') === STUDY_FORM.code);
