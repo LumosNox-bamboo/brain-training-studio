@@ -137,6 +137,18 @@ p { line-height: 1.72; }
 .timer-icon { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6f3aae; position: relative; }
 .timer-icon::before { content: ""; position: absolute; width: 5px; height: 5px; border: solid #6f3aae; border-width: 0 0 2px 2px; left: 5px; top: 2px; }
 .mock-card button { margin-top: 13px; }
+.test-card { background: #edf7f4; border-color: #cce5df; }
+.test-card h2 { font-size: 1.09rem; margin-bottom: 5px; }
+.test-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.test-history { flex-wrap: wrap; }
+.test-history select { max-width: 100%; }
+.test-run-note { margin-bottom: 14px; }
+.test-results { margin-top: 10px; }
+.test-results p { margin: 4px 0; }
+.test-results strong { color: var(--ink); }
+.test-results .test-reference { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); font-size: .88rem; }
+.test-trials { margin-top: 15px; padding: 12px 15px; }
+.test-trials summary { font-weight: 750; cursor: pointer; }
 .note-card h2 { margin-bottom: 5px; }
 .note-card .text-button { margin: 1px 0 -7px; }
 .footnote { margin-top: 27px; color: var(--muted); font-size: .84rem; }

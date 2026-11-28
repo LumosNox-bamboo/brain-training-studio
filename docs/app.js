@@ -1,4 +1,8 @@
 const STORE = 'brain-training-studio-v1';
+const TEST_STORE = STORE + '-tests';
+const TEST_SPEC = {version: 1, level: 2, perTask: 5};
+const testSize = spec => TASKS.length * spec.perTask;
+const assessmentMode = mode => mode === 'mock' || mode === 'test';
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
 const dialog = $('#dialog');
@@ -32,6 +36,13 @@ try {
   storeWorks = false;
   data = emptyData();
 }
+let tests = {current: null, history: []};
+try {
+  const raw = localStorage.getItem(TEST_STORE);
+  if (raw) tests = JSON.parse(raw);
+} catch {
+  storeWorks = false;
+}
 let view = 'home';
 let active = null;
 let roundPuzzle = null;
@@ -42,10 +53,11 @@ let flashTimer = 0;
 let lastSaved = 0;
 let filter = 'all';
 let reviewLimit = 25;
+let selectedTest = '';
 
-function save() {
+function save(test = active?.mode === 'test') {
   try {
-    localStorage.setItem(STORE, JSON.stringify(data));
+    localStorage.setItem(test ? TEST_STORE : STORE, JSON.stringify(test ? tests : data));
     storeWorks = true;
   } catch {
     storeWorks = false;
@@ -64,15 +76,20 @@ function practiceCount(task, level) {
   return new Set(submitted.map(round => round.seed)).size;
 }
 
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return (sorted[Math.floor(sorted.length / 2)] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2;
+}
+
 function stats(records) {
   const submitted = records.filter(round => !round.skip);
   const correct = submitted.filter(round => round.correct);
-  const times = correct.map(round => round.seconds).sort((a, b) => a - b);
-  const middle = Math.floor(times.length / 2);
+  const time = median(correct.map(round => round.seconds));
   return {
     total: submitted.length, correct: correct.length,
     rate: submitted.length ? Math.round(correct.length * 100 / submitted.length) + '%' : '—',
-    median: times.length ? ((times[middle] + times[Math.floor((times.length - 1) / 2)]) / 2).toFixed(1) + ' 秒' : '—',
+    median: time === null ? '—' : time.toFixed(1) + ' 秒',
   };
 }
 
@@ -97,6 +114,7 @@ function render() {
   if (view === 'game') renderGame();
   if (view === 'home') renderHome();
   if (view === 'records') renderRecords();
+  if (view === 'tests') renderTests();
   if (view === 'sources') renderSources();
 }
 
@@ -174,6 +192,14 @@ function renderHome() {
           <div class="progress-bar" role="progressbar" aria-label="计划进度" aria-valuenow="${Math.floor(progress)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div>
           <p>${completed}/25 档达标 · 专项累计 ${minutesText(practiceMinutes)}</p>
         </section>
+        <section class="side-card test-card">
+          <h2>基准测试</h2>
+          <p>五项各 ${TEST_SPEC.perTask} 题。交卷后查看分项成绩，与自己的首测比较。</p>
+          <div class="test-actions">
+            ${button('test', tests.current ? '继续测试' : '开始测试', 'primary')}
+            <button class="secondary" data-nav="tests">测试记录</button>
+          </div>
+        </section>
         <section class="side-card mock-card">
           <div class="mock-heading"><span class="timer-icon" aria-hidden="true"></span><h2>30 分钟模拟</h2></div>
           <p>依次挑战五项，每项 6 分钟。交卷后查看各项正确题数和累计答题用时。</p>
@@ -209,6 +235,7 @@ function renderRecords() {
   const elapsed = reviewElapsed();
   app.innerHTML = `<section class="interior">
     <p class="eyebrow">训练记录</p><h1>错题与复盘</h1>
+    <button class="text-button" data-nav="tests">查看基准测试记录</button>
     <div class="review-banner">
       <div><h2>计划复盘</h2><p>先重做错题，再观察哪个题型的用时最长。</p></div>
       <strong id="review-clock">${secondsText(data.settings.review * 60 - elapsed)}</strong>
@@ -240,8 +267,82 @@ function renderRecords() {
   </section>`;
 }
 
+function testSummary(rounds) {
+  const correct = rounds.filter(r => r.correct);
+  return {
+    correct: correct.length,
+    skipped: rounds.filter(r => r.skip).length,
+    time: median(correct.map(r => r.seconds)),
+    seconds: rounds.reduce((sum, r) => sum + r.seconds, 0),
+  };
+}
+
+function testProcess(task, rounds) {
+  const submitted = rounds.filter(r => !r.skip);
+  const sum = (records, key) => records.reduce((total, r) => total + r[key], 0);
+  if ((task === 'wall' || task === 'flash') && !submitted.length) return '未提交题目';
+  if (task === 'wall') return '命中 ' + sum(submitted, 'hit') + '/' + sum(submitted, 'expected') + ' 处 · 误标 ' + sum(submitted, 'extra') + ' 处';
+  if (task === 'flash') {
+    const expected = sum(submitted, 'expected');
+    return '位置正确 ' + sum(submitted, 'locations') + '/' + expected + ' 格 · 位置和颜色均正确 '
+      + sum(submitted, 'hit') + '/' + expected + ' 格 · 多填 ' + sum(submitted, 'extra') + ' 格';
+  }
+  if (task === 'slide') {
+    const moves = median(submitted.filter(r => r.correct).map(r => r.moves));
+    return moves === null ? '全对题步数中位数 —' : '全对题步数中位数 ' + moves + ' 步';
+  }
+  if (task === 'gcd') return '有效配对 ' + sum(rounds, 'moves') + ' 次 · 无效配对 ' + sum(rounds, 'errors') + ' 次';
+  return '答错 ' + submitted.filter(r => !r.correct).length + ' 题';
+}
+
+const testTime = time => time === null ? '—' : time.toFixed(1) + ' 秒';
+const testDate = date => new Date(date).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
+
+function renderTests() {
+  const test = tests.history.find(run => run.id === selectedTest) || tests.history[0];
+  const intro = `<p class="eyebrow">个人基线</p><h1>测试记录</h1>
+    <p class="lede">同版本首测作为个人基线。复测使用同规格随机新题，适合在同一设备上比较多次结果。</p>
+    <div class="game-controls left">${button('test', tests.current ? '继续测试' : '开始测试', 'primary')}</div>`;
+  if (!test) {
+    app.innerHTML = `<section class="interior">${intro}<p class="empty records-head">交卷后，这里会显示五项成绩和逐题用时。</p></section>`;
+    return;
+  }
+  const baseline = tests.history.findLast(run => run.spec.version === test.spec.version);
+  const isFirst = baseline.id === test.id;
+  const summary = testSummary(test.rounds);
+  const total = testSize(test.spec);
+  app.innerHTML = `<section class="interior">${intro}
+    <div class="section-head records-head test-history">
+      <h2>本次结果</h2>
+      <select id="test-history" aria-label="选择测试日期">${tests.history.map((run, i) => `<option value="${run.id}" ${run.id === test.id ? 'selected' : ''}>第 ${tests.history.length - i} 次 · ${testDate(run.date)}</option>`).join('')}</select>
+    </div>
+    <p class="lede test-run-note">第 ${test.spec.version} 版 · ${LEVELS[test.spec.level]} · 每项 ${test.spec.perTask} 题 · 暂停 ${test.pauses} 次 · ${isFirst ? '本次为首测' : '对照首测 ' + testDate(baseline.date)}</p>
+    <div class="metric-grid">
+      <div><small>全对题数</small><strong>${summary.correct}/${total}</strong></div>
+      <div><small>跳过题数</small><strong>${summary.skipped}</strong></div>
+      <div><small>累计作答用时</small><strong>${secondsText(summary.seconds)}</strong></div>
+    </div>
+    <h2>分项成绩</h2>
+    <div class="sources test-results">${TASKS.map(task => {
+      const rounds = test.rounds.filter(r => r.task === task.key);
+      const score = testSummary(rounds);
+      const first = testSummary(baseline.rounds.filter(r => r.task === task.key));
+      const reference = isFirst ? '' : `<p class="test-reference">首测全对 ${first.correct}/${test.spec.perTask} · 全对题中位用时 ${testTime(first.time)}</p>`;
+      return `<article class="source-card"><h3>${task.name}</h3>
+        <p>全对 <strong>${score.correct}/${test.spec.perTask}</strong> · 跳过 ${score.skipped} · 作答 ${secondsText(score.seconds)}</p>
+        <p>全对题中位用时 <strong>${testTime(score.time)}</strong></p>
+        <p>${testProcess(task.key, rounds)}</p>${reference}</article>`;
+    }).join('')}</div>
+    <p class="lede records-head">全对题中位用时只取答对的题。累计作答用时包含跳过前花的时间，扣除暂停和题间停留。一秒快门从图案消失后开始计还原时间。每项只有 ${test.spec.perTask} 道，结合全对和跳过题数看用时。</p>
+    <details class="record-list test-trials"><summary>逐题记录</summary>
+      <div class="table-wrap"><table><thead><tr><th>题号</th><th>题型</th><th>结果</th><th>用时</th></tr></thead>
+      <tbody>${test.rounds.map((round, i) => `<tr><td>${i + 1}</td><td>${taskBy(round.task).name}</td><td>${round.skip ? '跳过' : round.correct ? '全对' : '有误'}</td><td>${testTime(round.seconds)}</td></tr>`).join('')}</tbody></table></div>
+    </details>
+  </section>`;
+}
+
 function makeRound() {
-  return {seed: randomSeed(), scale: data.settings.flashScale, phase: active.task === 'flash' ? 'ready' : 'answer',
+  return {seed: randomSeed(), scale: active.mode === 'test' ? 100 : data.settings.flashScale, phase: active.task === 'flash' ? 'ready' : 'answer',
     selected: [], errors: 0, hints: 0, milliseconds: 0, history: [], moves: 0, message: ''};
 }
 
@@ -291,6 +392,42 @@ function startReplay(record) {
   setupRound();
   runningAt = Date.now();
   view = 'game';
+  showView();
+}
+
+function startTest() {
+  pauseReview();
+  leaveGame();
+  tests.current ||= {id: stamp() + '-' + randomSeed(), spec: {...TEST_SPEC}, rounds: [], pauses: 0};
+  view = 'game';
+  loadTestRound();
+}
+
+function loadTestRound() {
+  const test = tests.current;
+  const task = TASKS[Math.floor(test.rounds.length / test.spec.perTask)];
+  test.state ||= {mode: 'test', task: task.key, level: test.spec.level};
+  active = test.state;
+  setupRound();
+  runningAt = Date.now();
+  save();
+  showView();
+}
+
+function advanceTest() {
+  const test = tests.current;
+  if (test.rounds.length < testSize(test.spec)) {
+    test.state = null;
+    loadTestRound();
+    return;
+  }
+  tests.history.unshift({id: test.id, date: stamp(), spec: test.spec, rounds: test.rounds, pauses: test.pauses});
+  selectedTest = test.id;
+  tests.current = null;
+  active = null;
+  runningAt = 0;
+  view = 'tests';
+  save(true);
   showView();
 }
 
@@ -364,6 +501,7 @@ function accrue(now = Date.now()) {
   const delta = Math.max(0, now - runningAt);
   runningAt = now;
   if (active.round.phase === 'result') return;
+  if (active.mode === 'test' && active.task === 'flash' && active.round.phase !== 'recall') return;
   if (active.mode === 'practice') {
     const key = keyFor(active.task, active.level);
     data.logged[key] = (data.logged[key] || 0) + delta / 1000;
@@ -379,6 +517,13 @@ function closeFlash() {
 
 function pausePractice() {
   accrue();
+  if (runningAt && active.mode === 'test' && ['answer', 'expose', 'recall'].includes(active.round.phase)) {
+    tests.current.pauses++;
+    if (active.round.phase === 'expose') {
+      closeFlash();
+      resetPuzzle(false);
+    }
+  }
   closeFlash();
   runningAt = 0;
   save();
@@ -559,7 +704,7 @@ function slideHtml(p, r) {
     <div><h3>目标图</h3>${hexHtml(p, r, true)}</div></div>
     ${choices}
     <div class="game-controls"><span>已滑动 ${r.moves} 步</span>
-    ${r.phase === 'result' || active.mode === 'mock' ? '' : button('undo', '撤销', 'secondary', !r.history.length) + button('reset', '重置')}</div>`;
+    ${r.phase === 'result' || assessmentMode(active.mode) ? '' : button('undo', '撤销', 'secondary', !r.history.length) + button('reset', '重置')}</div>`;
 }
 
 function gcdHtml(p, r) {
@@ -577,7 +722,7 @@ function gcdHtml(p, r) {
       i, coord(i, p.cols) + ' ' + (n || '空格'), n || '', '', (r.selected.includes(i) ? 'picked ' : '')
       + (r.highlight?.includes(i) ? 'hinted ' : '') + (!n ? 'cleared' : ''), false, r.selected.includes(i))))}<div class="route" aria-hidden="true">${route}</div>
     </div><div class="game-controls"><span>剩余 ${r.board.filter(Boolean).length} 格 · 配对 ${r.moves} 次</span>
-    ${done ? button('show-gcd', r.showGcd ? '收起参考解' : '查看参考解') : active.mode === 'mock' ? '' : button('undo', '撤销', 'secondary', !r.history.length) + button('reset', '重置')}</div>
+    ${done ? button('show-gcd', r.showGcd ? '收起参考解' : '查看参考解') : assessmentMode(active.mode) ? '' : button('undo', '撤销', 'secondary', !r.history.length) + button('reset', '重置')}</div>
     ${r.showGcd ? gcdWalkthrough(p) : ''}`;
 }
 
@@ -625,7 +770,9 @@ function foldHtml(p, r) {
 function renderGame() {
   const task = taskBy(active.task);
   const {round: r} = active;
-  const mode = active.mode === 'mock' ? '计时模拟 · ' + (data.mock.segment + 1) + '/5' : active.mode === 'replay' ? '原题重练' : '专项训练';
+  const test = active.mode === 'test' ? tests.current : null;
+  const mode = test ? '基准测试' : active.mode === 'mock' ? '计时模拟 · ' + (data.mock.segment + 1) + '/5'
+    : active.mode === 'replay' ? '原题重练' : '专项训练';
   const practice = active.mode === 'practice';
   const s = practice ? stats(practiceAttempts(active.task, active.level)) : null;
   const count = practice ? practiceCount(active.task, active.level) : 0;
@@ -637,7 +784,11 @@ function renderGame() {
   const levelDescription = task.labels[active.level] + (active.task === 'flash' ? ' · ' + p.exposure / 1000 + ' 秒' : '');
   let content;
   if (paused) {
-    content = `<section class="stage-finish"><h2>训练已暂停</h2><p>进度和当前题目已保留。</p>${button('pause', '继续训练', 'primary')}</section>`;
+    content = `<section class="stage-finish"><h2>${test ? '测试已暂停' : '训练已暂停'}</h2><p>进度已保留。</p>${button('pause', test ? '继续测试' : '继续训练', 'primary')}</section>`;
+  } else if (test && done) {
+    const next = test.rounds.length === testSize(test.spec) ? '查看测试结果' : '下一题';
+    const status = test.rounds.at(-1).skip ? '已跳过本题' : '已提交本题';
+    content = `<section class="stage-finish"><h2>${status}</h2><p>分项成绩在交卷后显示。</p>${button('next', next, 'primary')}</section>`;
   } else {
     const boards = {wall: wallHtml, flash: flashHtml, slide: slideHtml, gcd: gcdHtml, fold: foldHtml};
     const message = r.message ? `<p class="feedback ${done ? (r.correct ? 'success' : 'error') : ''}" role="status">${escapeHtml(r.message)}</p>` : '';
@@ -652,7 +803,7 @@ function renderGame() {
     content = `<section class="play-card">${boards[active.task](p, r)}${message}
       <div class="play-bottom">
       ${done ? resultActions
-        : (active.mode !== 'mock' && r.phase === 'answer' && active.task !== 'flash' ? button('hint', '提示') : '') + button('skip', active.mode === 'mock' ? '跳过本题' : '跳过并看结果', 'quiet')}
+        : (!assessmentMode(active.mode) && r.phase === 'answer' && active.task !== 'flash' ? button('hint', '提示') : '') + button('skip', assessmentMode(active.mode) ? '跳过本题' : '跳过并看结果', 'quiet')}
       </div></section>`;
   }
   const mockSteps = active.mode === 'mock' ? `<div class="mock-steps">${TASKS.map((t, i) =>
@@ -661,21 +812,22 @@ function renderGame() {
     <div class="game-top">
       <div><button class="quiet back" data-nav="${active.mode === 'replay' ? 'records' : 'home'}">${active.mode === 'replay' ? '‹ 返回复盘' : '‹ 返回训练'}</button>
       <p class="eyebrow">${mode}</p><h1>${task.name}</h1><p class="game-meta">${LEVELS[active.level]} · ${levelDescription}</p></div>
-      <div class="clockbox">${practice
-        ? `<span>${goalMet ? '本档已完成' : '本档题数'}</span><strong>${count}/${goal}</strong><span>本题用时 <span id="clock">${secondsText(clockSeconds())}</span></span>`
+      <div class="clockbox">${test
+        ? `<span>当前题 / 总题数</span><strong>${test.rounds.length + (done ? 0 : 1)}/${testSize(test.spec)}</strong><span>${active.task === 'flash' ? '还原用时' : '本题用时'} <span id="clock">${secondsText(clockSeconds())}</span></span>`
+        : practice ? `<span>${goalMet ? '本档已完成' : '本档题数'}</span><strong>${count}/${goal}</strong><span>本题用时 <span id="clock">${secondsText(clockSeconds())}</span></span>`
         : `<span>${active.mode === 'mock' ? '模拟剩余' : '本题用时'}</span><strong id="clock">${secondsText(clockSeconds())}</strong>`}
       ${active.mode === 'mock' ? '<span id="segment-clock">本项 ' + secondsText((data.mock.started + (data.mock.segment + 1) * 360000 - Date.now()) / 1000) + '</span>' : ''}
       </div>
     </div>
     ${mockSteps}
-    <div class="rule-line"><span>${task.rule}</span><div class="rule-actions">${button('rules', '例题与技巧')}${active.mode === 'mock'
+    <div class="rule-line"><span>${task.rule}</span><div class="rule-actions">${test ? '' : button('rules', '例题与技巧')}${active.mode === 'mock'
       ? button('end-mock', '提前交卷') : button('pause', paused ? '继续' : '暂停')}</div></div>
     ${content}
     ${practice ? `<p class="game-foot">本档 ${s.total} 次作答 · 全对率 ${s.rate} · 全对题中位用时 ${s.median}</p>` : ''}
   </section>`;
 }
 
-function finishRound(correct, detail, skip = false) {
+function finishRound(correct, detail, skip = false, counts = {}) {
   if (active.round.phase === 'result') return;
   accrue();
   closeFlash();
@@ -683,6 +835,12 @@ function finishRound(correct, detail, skip = false) {
   r.phase = 'result';
   r.correct = correct;
   r.message = (correct ? '全对' : skip ? '已跳过' : '有误') + ' · ' + detail;
+  if (active.mode === 'test') {
+    tests.current.rounds.push({task: active.task, seed: r.seed, correct, skip, seconds: r.milliseconds / 1000,
+      moves: r.moves, errors: r.errors, ...counts});
+    save();
+    return;
+  }
   if (active.mode === 'replay') {
     if (correct && !r.hints && !r.errors) {
       const original = data.rounds.find(record => record.id === active.origin);
@@ -711,17 +869,20 @@ function submit() {
   if (active.task === 'wall' && r.selected.length) {
     const hit = r.selected.filter(i => p.answer.includes(i)).length;
     finishRound(hit === p.answer.length && hit === r.selected.length,
-      '找对 ' + hit + '/' + p.answer.length + ' 处，误选 ' + (r.selected.length - hit) + ' 处');
+      '找对 ' + hit + '/' + p.answer.length + ' 处，误选 ' + (r.selected.length - hit) + ' 处',
+      false, {hit, expected: p.answer.length, extra: r.selected.length - hit});
   }
   if (active.task === 'flash' && r.phase === 'recall' && r.guess.some(Boolean)) {
     const hit = r.guess.filter((v, i) => v && p.target[i] === v).length;
     const marked = r.guess.filter(Boolean).length;
+    const locations = r.guess.filter((v, i) => v && p.target[i]).length;
     finishRound(hit === p.count && hit === marked,
-      '位置与颜色全对 ' + hit + '/' + p.count + ' 点，误填 ' + (marked - hit) + ' 点');
+      '位置与颜色全对 ' + hit + '/' + p.count + ' 点，误填 ' + (marked - hit) + ' 点',
+      false, {hit, locations, expected: p.count, extra: marked - locations});
   }
   if (active.task === 'fold' && r.selected.length) {
     finishRound(r.selected[0] === p.answer, '正确选项 ' + 'ABCD'[p.answer]);
-    r.showFold = r.correct === false && active.mode !== 'mock';
+    r.showFold = r.correct === false && !assessmentMode(active.mode);
   }
 }
 
@@ -775,7 +936,7 @@ function gcdAt(index) {
   const occupied = indices(r.board.length).filter(i => r.board[i]);
   const canContinue = occupied.some((a, i) => occupied.slice(i + 1).some(b =>
       gcd(r.board[a], r.board[b]) > 1 && linkPath(r.board, p.rows, p.cols, a, b)));
-  if (!canContinue) r.message += ' 剩余格没有可约的合法配对。' + (active.mode === 'mock' ? '' : ' 可撤销一步。');
+  if (!canContinue) r.message += ' 剩余格没有可约的合法配对。' + (assessmentMode(active.mode) ? '' : ' 可撤销一步。');
 }
 
 function undo() {
@@ -868,7 +1029,7 @@ function settingsFromForm(form) {
     LEVELS.map((_, i) => Number(formData.get(goalField(task.key, i))))]));
   pauseReview();
   data.settings = {goals, flashScale: Number(formData.get('scale')), adaptive: formData.has('adaptive'), review: Number(formData.get('review'))};
-  save();
+  save(false);
   dialog.close();
   render();
 }
@@ -903,6 +1064,13 @@ function editGame(action, target) {
   accrue();
   const r = active.round;
   const index = Number(target.dataset.cell);
+  if (active.mode === 'test') {
+    if (r.phase === 'result') {
+      if (action === 'next') advanceTest();
+      return;
+    }
+    if (action === 'undo' || action === 'reset' || action === 'hint') return;
+  }
   if (r.phase === 'result') {
     if (action === 'fold-show') r.showFold = !r.showFold;
     if (action === 'show-gcd') r.showGcd = !r.showGcd;
@@ -916,6 +1084,7 @@ function editGame(action, target) {
     redrawGame();
     flashTimer = setTimeout(() => {
       if (active?.round !== r || syncMock()) return;
+      accrue();
       r.phase = 'recall';
       flashTimer = 0;
       redrawGame();
@@ -992,6 +1161,13 @@ document.addEventListener('click', event => {
       break;
     case 'launch': startPractice(task, Number(level)); break;
     case 'replay': startReplay(data.rounds.find(r => r.id === id)); break;
+    case 'test':
+      if (tests.current) startTest();
+      else openPanel('基准测试', `<p>共 ${testSize(TEST_SPEC)} 题，五项各 ${TEST_SPEC.perTask} 题。统一用进阶档，一秒快门固定曝光 1 秒。</p>
+        <p>按题推进，可以跳过或暂停。成绩在交卷后显示，复测使用相同出题规格。</p>
+        <div class="game-controls left">${button('confirm-test', '开始答题', 'primary')}${button('close', '返回')}</div>`);
+      break;
+    case 'confirm-test': dialog.close(); startTest(); break;
     case 'mock':
       if (data.mock) startMock();
       else openPanel('30 分钟模拟',
@@ -1032,6 +1208,11 @@ document.addEventListener('submit', event => {
 });
 
 document.addEventListener('change', event => {
+  if (event.target.id === 'test-history') {
+    selectedTest = event.target.value;
+    renderTests();
+    $('#test-history')?.focus();
+  }
   if (event.target.id === 'review-filter') {
     filter = event.target.value;
     reviewLimit = 25;
