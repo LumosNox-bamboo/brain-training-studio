@@ -8,20 +8,18 @@
 
 GitHub Pages 从 `main` 分支的 `docs/` 发布。可直接打开 `docs/index.html` 进行本地练习，或运行 `node build.mjs` 生成离线单文件 `开始训练.html`。
 
-## 分龄采样
+## 本地分龄采样
 
-[固定卷 A1 试做页](https://lumosnox-bamboo.github.io/brain-training-studio/?study=A1)提供 25 道固定题，五项各 5 题，题目、顺序与一秒快门曝光时长统一。当前试做结果仅留在各自的浏览器，公开收集尚未开放。计划参加正式采样的人应等提交入口开放后开始。
+使用 Node.js 22.13 或更新版本，在项目目录运行 `node collector/local.mjs`，打开 [本地固定卷 A1](http://127.0.0.1:4173/?study=A1)。本地服务仅监听本机地址。固定卷共 25 题，五项各 5 题，题目、顺序与一秒快门曝光时长统一。
 
-正式采样面向自愿参加的成年人。参与者完成固定卷后可自行选择提交，填写年龄段和设备类别。保存卷号、随机提交编号、逐题正误与跳过、毫秒用时、适用题型的滑动或配对次数以及中断情况。同一个提交编号重试时只保存一次。首次参与由本人确认。样本库明细通过登录的 Cloudflare 账户访问。
+采样面向自愿参加的成年人。参与者完成固定卷后可自行选择提交，填写年龄段和设备类别。保存卷号、随机提交编号、逐题正误与跳过、毫秒用时、适用题型的滑动或配对次数以及中断情况。同一个提交编号重试时只保存一次。首次参与由本人确认。提交明细保存在 `norm-data/local.sqlite`，此目录被 Git 忽略。
 
-### 管理员导出
+### 本地导出
 
-在 Cloudflare 私有 D1 数据库部署完成后，从项目目录运行以下命令，使用授权给个人账户的 `brain-study-personal` 登录配置。每行对应一题，同一份答卷可用 `anonymous_session` 串联。
+从项目目录运行以下命令。每行对应一题，同一份答卷可用 `anonymous_session` 串联。
 
 ```sh
-mkdir -p norm-data
-npx wrangler d1 execute brain-training-norms --profile brain-study-personal --remote \
-  --config collector/wrangler.jsonc --file collector/export.sql --json > norm-data/samples.json
+sqlite3 -header -csv norm-data/local.sqlite < collector/export.sql > norm-data/samples.csv
 ```
 
 做分龄比较时保留同一卷号，按年龄段报告有效样本数、正确率和跳过率。用时和步数在全对题中计算中位数与四分位数，检查设备类别和暂停是否影响结果。公开招募的数据描述参与样本的分布。

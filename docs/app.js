@@ -1,6 +1,6 @@
 const STORE = 'brain-training-studio-v1';
-const STUDY_URL = 'https://lumosnox-bamboo.github.io/brain-training-studio/?study=A1';
-const STUDY_ENDPOINT = '';
+const STUDY_URL = './?study=A1';
+const STUDY_ENDPOINT = window.location?.origin === 'http://127.0.0.1:4173' ? '/submit' : '';
 const studyPage = Boolean(window.location && typeof STUDY_FORM !== 'undefined' && new URLSearchParams(window.location.search).get('study') === STUDY_FORM.code);
 const TEST_STORE = STORE + (studyPage ? '-study-' + STUDY_FORM.code + (STUDY_ENDPOINT ? '' : '-preview') : '-tests');
 const TEST_SPEC = studyPage
@@ -333,8 +333,7 @@ function renderStudy() {
     <p class="eyebrow">固定卷 ${STUDY_FORM.code}</p><h1>匿名分龄采样</h1>
     <p class="lede">共 ${testSize(TEST_SPEC)} 题，五项各 ${TEST_SPEC.perTask} 题。所有参与者按相同顺序做同一套题。一秒快门固定曝光一秒。</p>
     <p class="lede">邀请年满 18 岁、首次做此固定卷的人参加。请独立作答并尽量在同一设备完成。遇到不会的题可以跳过。</p>
-    <p class="lede">成绩先保存在当前浏览器。你可在完成后选择是否提交年龄段、设备类别、逐题成绩、用时、步数和暂停信息，用于分龄统计。</p>
-    ${STUDY_ENDPOINT ? '' : '<p class="empty records-head">当前为试做页面。成绩保存在此浏览器，公开收集尚未开放。计划参加正式采样的人请等提交入口开放后再开始。</p>'}
+    <p class="lede">成绩先保存在当前浏览器。${STUDY_ENDPOINT ? '完成后可自愿将年龄段、设备类别、逐题成绩、用时、步数和暂停信息提交到本机样本库。' : '当前为离线试做页面。'}</p>
     <div class="game-controls left">
       ${completed ? '<button class="primary" data-nav="tests">查看本卷结果</button>' : button('test', tests.current ? '继续固定卷' : '开始固定卷', 'primary')}
       <a class="text-button" href="./">返回练习场</a>
@@ -344,10 +343,10 @@ function renderStudy() {
 
 function studySubmission(test) {
   if (test.shared) return '<p class="feedback success" role="status">匿名成绩已提交。</p>';
-  if (!STUDY_ENDPOINT) return '<p class="empty">公开收集尚未开放，本卷结果已保存在当前浏览器。</p>';
+  if (!STUDY_ENDPOINT) return '<p class="empty">本卷结果已保存在当前浏览器。</p>';
   return `<section class="source-card study-submit" aria-labelledby="study-submit-title">
     <h2 id="study-submit-title">自愿提交本卷成绩</h2>
-    <p>采样库只记录年龄段、设备类别、卷号、随机提交编号、逐题结果、用时、滑动或配对次数及暂停情况。明细仅供采样管理者分析，公开结果以分组汇总为主。</p>
+    <p>本机样本库保存年龄段、设备类别、卷号、随机提交编号、逐题结果、用时、滑动或配对次数及暂停情况。</p>
     <form id="study-submit-form">
       <div class="study-fields">
         <label>年龄段 <select name="age" required><option value="">请选择</option>
