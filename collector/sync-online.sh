@@ -17,9 +17,12 @@ if [ -x norm-data/wrangler ]; then
 else
   set -- npx --yes wrangler@4.169.0
 fi
-env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID "$@" d1 export RESULTS \
+if ! env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID "$@" d1 export RESULTS \
   --remote --config collector/wrangler.jsonc --profile brain-study-personal --table submissions \
-  --output "$staging/export.sql" --skip-confirmation
+  --output "$staging/export.sql" --skip-confirmation > "$staging/wrangler.log" 2>&1; then
+  sed -E 's#https://[^[:space:]]+\?[^[:space:]]+#（链接已隐藏）#g' "$staging/wrangler.log" >&2
+  exit 1
+fi
 
 sqlite3 -bail "$staging/online.sqlite" < "$staging/export.sql"
 count=$(sqlite3 -bail "$staging/online.sqlite" "SELECT count(*) FROM submissions WHERE form = 'A1';")
