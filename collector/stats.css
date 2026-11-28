@@ -1,0 +1,10 @@
+.stats-page { max-width: 1160px; margin: auto; }
+.stats-page h1 { margin-top: 18px; }
+.stats-page .study-fields { align-items: end; }
+.stats-ages { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; }
+.stats-ages li { display: grid; gap: 4px; padding: 10px; border: 1px solid #e1d7ec; border-radius: 10px; }
+.stats-scroll { overflow-x: auto; margin-bottom: 12px; }
+.stats-scroll table { border-collapse: collapse; width: 100%; min-width: 680px; text-align: left; }
+.stats-scroll th, .stats-scroll td { padding: 10px; border-bottom: 1px solid #e1d7ec; vertical-align: top; }
+.stats-scroll thead { background: #f3eef8; }
+.stats-scroll td small { display: block; margin-top: 3px; }
