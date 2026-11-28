@@ -591,27 +591,32 @@ function gcdWalkthrough(p) {
   return '<div class="fold-solution"><h3>从初始盘面开始</h3><ol class="gcd-steps">' + steps.join('') + '</ol></div>';
 }
 
-function foldText({axis, line, side}) {
+function foldText({axis, line, side, size, originalLine}, step = 0) {
   const direction = axis === 'x' ? (side < 0 ? '左侧向右' : '右侧向左') : (side < 0 ? '上方向下' : '下方向上');
-  return '沿第 ' + line + ' / ' + (line + 1) + (axis === 'x' ? ' 列' : ' 行') + '之间，' + direction;
+  const unit = axis === 'x' ? '列' : '行';
+  const crease = '第 ' + line + '、' + (line + 1) + ' ' + unit + '之间';
+  if (step === 0) return '沿原图' + crease + '，' + direction;
+  const original = originalLine === null ? '' : '（原图第 ' + originalLine + '、' + (originalLine + 1) + ' ' + unit + '之间）';
+  return '折后共 ' + size + ' ' + unit + '，沿' + crease + original + '，' + direction;
 }
 
-function foldSteps(operations) {
-  return `<ol class="fold-steps">${operations.map(move => '<li>' + foldText(move) + '</li>').join('')}</ol>`;
+function foldSteps(sheet, operations) {
+  const steps = foldCoordinates(sheet, operations).map((move, i) => '<li>' + foldText(move, i) + '</li>');
+  return `<ol class="fold-steps">${steps.join('')}</ol>`;
 }
 
 function foldHtml(p, r) {
   const done = r.phase === 'result';
   const instructions = p.reverse
     ? `<div class="fold-target"><h3>目标顶面</h3>${inkGrid(p.target.front, p.target.rows, p.target.cols)}</div>`
-    : `<div class="fold-instructions"><h3>折叠顺序</h3>${foldSteps(p.operations)}</div>`;
+    : `<div class="fold-instructions"><h3>折叠顺序</h3>${foldSteps(p.sheet, p.operations)}</div>`;
   return `<div class="fold-layout">
     <div class="board-pair fold-pair"><div><h3>正面</h3>${inkGrid(p.sheet.front, p.sheet.rows, p.sheet.cols)}</div>
     <div><h3>背面 · 同格位</h3>${inkGrid(p.sheet.back, p.sheet.rows, p.sheet.cols)}</div></div>${instructions}</div>
     <h3 class="choice-title">${p.reverse ? '选择能折成目标的步骤' : '选择折叠后的顶面'}</h3>
     <div class="fold-options">${p.options.map((option, i) => `<button class="fold-option ${r.selected[0] === i ? 'chosen' : ''} ${done && i === p.answer ? 'correct-option' : ''}"
       data-action="fold-option" data-cell="${i}" aria-pressed="${r.selected[0] === i}" ${done ? 'disabled' : ''}>
-      <span class="option-id">${'ABCD'[i]}</span>${p.reverse ? foldSteps(option) : inkGrid(option, p.target.rows, p.target.cols)}</button>`).join('')}</div>
+      <span class="option-id">${'ABCD'[i]}</span>${p.reverse ? foldSteps(p.sheet, option) : inkGrid(option, p.target.rows, p.target.cols)}</button>`).join('')}</div>
     ${r.showFold ? `<div class="fold-solution"><h3>逐步查看折后顶面</h3><div class="board-pair">
       ${p.diagrams.map((d, i) => `<div><h4>第 ${i + 1} 折</h4>${inkGrid(d.front, d.rows, d.cols)}</div>`).join('')}</div></div>` : ''}
     <div class="game-controls">${done ? button('fold-show', r.showFold ? '收起逐步图' : '查看逐步图') : button('submit', '提交', 'primary', !r.selected.length)}</div>`;

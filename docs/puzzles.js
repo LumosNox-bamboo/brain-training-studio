@@ -207,21 +207,46 @@ function foldMoves(rows, cols) {
   ];
 }
 
+function foldPlacement(size, {line, side}) {
+  const offset = side < 0 ? line : Math.min(0, 2 * line - size);
+  const cells = indices(size).map(i => {
+    const moving = side < 0 ? i < line : i >= line;
+    return {moving, index: (moving ? 2 * line - 1 - i : i) - offset};
+  });
+  return {cells, size: Math.max(line, size - line)};
+}
+
+function foldCoordinates(sheet, operations) {
+  const original = {x: indices(sheet.cols), y: indices(sheet.rows)};
+  const sizes = {x: sheet.cols, y: sheet.rows};
+  return operations.map(move => {
+    const {axis, line} = move;
+    const size = sizes[axis];
+    const positions = original[axis];
+    // A crease can pass through several original seams when layers overlap.
+    const seams = positions.slice(0, -1).flatMap((position, i) => {
+      const adjacent = positions[i + 1];
+      return Math.min(position, adjacent) === line - 1 && Math.max(position, adjacent) === line ? [i + 1] : [];
+    });
+    const placement = foldPlacement(size, move);
+    sizes[axis] = placement.size;
+    original[axis] = positions.map(i => placement.cells[i].index);
+    return {...move, size, originalLine: seams.length === 1 ? seams[0] : null};
+  });
+}
+
 // Represent each cell by the colors currently visible from above and below.
-function foldOnce(sheet, {axis, line, side}) {
+function foldOnce(sheet, move) {
   const {rows, cols, front, back} = sheet;
-  const size = axis === 'x' ? cols : rows;
-  const low = side < 0 ? line : Math.min(0, 2 * line - size);
-  const high = side < 0 ? Math.max(size, 2 * line) : line;
-  const newRows = axis === 'y' ? high - low : rows;
-  const newCols = axis === 'x' ? high - low : cols;
+  const {axis} = move;
+  const placement = foldPlacement(axis === 'x' ? cols : rows, move);
+  const newRows = axis === 'y' ? placement.size : rows;
+  const newCols = axis === 'x' ? placement.size : cols;
   const positions = Array.from({length: newRows * newCols}, () => ({}));
   front.forEach((color, i) => {
     let r = Math.floor(i / cols);
     let c = i % cols;
-    const pos = axis === 'x' ? c : r;
-    const moving = side < 0 ? pos < line : pos >= line;
-    const to = (moving ? 2 * line - 1 - pos : pos) - low;
+    const {moving, index: to} = placement.cells[axis === 'x' ? c : r];
     if (axis === 'x') c = to;
     else r = to;
     const cell = positions[r * newCols + c];
