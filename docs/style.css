@@ -368,3 +368,9 @@ dialog::backdrop { background: #1d142e9c; }
   .dialog-inner { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+
+.study-page .shell nav, .study-page .settings-link { display: none; }
+.study-page .interior .lede + .lede { margin-top: 10px; }
+.study-submit { margin: 18px 0 14px; }
+.study-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.study-fields label { display: grid; gap: 5px; }

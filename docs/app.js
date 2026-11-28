@@ -1,7 +1,12 @@
 const STORE = 'brain-training-studio-v1';
-const TEST_STORE = STORE + '-tests';
-const TEST_SPEC = {version: 1, level: 2, perTask: 5};
-const testSize = spec => TASKS.length * spec.perTask;
+const STUDY_URL = 'https://lumosnox-bamboo.github.io/brain-training-studio/?study=A1';
+const STUDY_ENDPOINT = '';
+const studyPage = Boolean(window.location && typeof STUDY_FORM !== 'undefined' && new URLSearchParams(window.location.search).get('study') === STUDY_FORM.code);
+const TEST_STORE = STORE + (studyPage ? '-study-' + STUDY_FORM.code + (STUDY_ENDPOINT ? '' : '-preview') : '-tests');
+const TEST_SPEC = studyPage
+  ? {version: STUDY_FORM.code, level: STUDY_FORM.level, perTask: STUDY_FORM.perTask}
+  : {version: 1, level: 2, perTask: 5};
+const testSize = spec => studyPage ? STUDY_FORM.items.length : TASKS.length * spec.perTask;
 const assessmentMode = mode => mode === 'mock' || mode === 'test';
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -43,7 +48,9 @@ try {
 } catch {
   storeWorks = false;
 }
-let view = 'home';
+let view = studyPage ? 'study' : 'home';
+let postingStudy = false;
+if (studyPage) document.body.classList.add('study-page');
 let active = null;
 let roundPuzzle = null;
 let roundRef = null;
@@ -115,6 +122,7 @@ function render() {
   if (view === 'home') renderHome();
   if (view === 'records') renderRecords();
   if (view === 'tests') renderTests();
+  if (view === 'study') renderStudy();
   if (view === 'sources') renderSources();
 }
 
@@ -200,6 +208,11 @@ function renderHome() {
             <button class="secondary" data-nav="tests">测试记录</button>
           </div>
         </section>
+        ${STUDY_ENDPOINT ? `<section class="side-card note-card">
+          <h2>匿名分龄采样</h2>
+          <p>年满 18 岁的参与者可做固定卷，自愿提交匿名成绩。</p>
+          <a href="${STUDY_URL}" class="text-button">前往固定卷</a>
+        </section>` : ''}
         <section class="side-card mock-card">
           <div class="mock-heading"><span class="timer-icon" aria-hidden="true"></span><h2>30 分钟模拟</h2></div>
           <p>依次挑战五项，每项 6 分钟。交卷后查看各项正确题数和累计答题用时。</p>
@@ -314,9 +327,80 @@ function trialProcess(round) {
 const testTime = time => time === null ? '—' : time.toFixed(1) + ' 秒';
 const testDate = date => new Date(date).toLocaleString('zh-CN', {dateStyle: 'medium', timeStyle: 'short'});
 
+function renderStudy() {
+  const completed = tests.history[0];
+  app.innerHTML = `<section class="interior">
+    <p class="eyebrow">固定卷 ${STUDY_FORM.code}</p><h1>匿名分龄采样</h1>
+    <p class="lede">共 ${testSize(TEST_SPEC)} 题，五项各 ${TEST_SPEC.perTask} 题。所有参与者按相同顺序做同一套题。一秒快门固定曝光一秒。</p>
+    <p class="lede">邀请年满 18 岁、首次做此固定卷的人参加。请独立作答并尽量在同一设备完成。遇到不会的题可以跳过。</p>
+    <p class="lede">成绩先保存在当前浏览器。你可在完成后选择是否提交年龄段、设备类别、逐题成绩、用时、步数和暂停信息，用于分龄统计。</p>
+    ${STUDY_ENDPOINT ? '' : '<p class="empty records-head">当前为试做页面。成绩保存在此浏览器，公开收集尚未开放。计划参加正式采样的人请等提交入口开放后再开始。</p>'}
+    <div class="game-controls left">
+      ${completed ? '<button class="primary" data-nav="tests">查看本卷结果</button>' : button('test', tests.current ? '继续固定卷' : '开始固定卷', 'primary')}
+      <a class="text-button" href="./">返回练习场</a>
+    </div>
+  </section>`;
+}
+
+function studySubmission(test) {
+  if (test.shared) return '<p class="feedback success" role="status">匿名成绩已提交。</p>';
+  if (!STUDY_ENDPOINT) return '<p class="empty">公开收集尚未开放，本卷结果已保存在当前浏览器。</p>';
+  return `<section class="source-card study-submit" aria-labelledby="study-submit-title">
+    <h2 id="study-submit-title">自愿提交本卷成绩</h2>
+    <p>采样库只记录年龄段、设备类别、卷号、随机提交编号、逐题结果、用时、滑动或配对次数及暂停情况。明细仅供采样管理者分析，公开结果以分组汇总为主。</p>
+    <form id="study-submit-form">
+      <div class="study-fields">
+        <label>年龄段 <select name="age" required><option value="">请选择</option>
+          ${STUDY_AGES.map(age => `<option>${age}</option>`).join('')}</select></label>
+        <label>作答设备 <select name="device" required><option value="">请选择</option>
+          ${Object.entries(STUDY_DEVICES).map(([key, name]) => `<option value="${key}">${name}</option>`).join('')}</select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="consent" required> 我已年满 18 岁，这是我首次完成这套固定卷，我自愿提供上述数据用于分龄统计。</label>
+      <button class="primary" type="submit" ${postingStudy ? 'disabled' : ''}>匿名提交</button>
+      <p id="study-submit-status" role="status"></p>
+    </form>
+  </section>`;
+}
+
+async function sendStudy(form) {
+  const test = tests.history[0];
+  if (!studyPage || !STUDY_ENDPOINT || !test || test.shared || postingStudy || !form.reportValidity()) return;
+  const fields = new FormData(form);
+  const submitButton = form.querySelector('[type="submit"]');
+  const status = form.querySelector('#study-submit-status');
+  postingStudy = true;
+  submitButton.disabled = true;
+  status.textContent = '正在提交…';
+  try {
+    const response = await fetch(STUDY_ENDPOINT, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      body: JSON.stringify({
+        form: STUDY_FORM.code, receipt: test.id, age: fields.get('age'),
+        device: fields.get('device'), consent: fields.has('consent'), pauses: test.pauses,
+        rounds: test.rounds.map(r => ({task: r.task, seed: r.seed, correct: r.correct, skip: r.skip,
+          ms: Math.round(r.seconds * 1000), moves: r.moves, errors: r.errors, interrupted: r.interrupted})),
+      }),
+    });
+    if (!response.ok) throw new Error('Submission failed');
+    test.shared = true;
+    save(true);
+    if (view === 'tests') renderTests();
+  } catch {
+    status.textContent = '暂时未能提交。成绩仍保存在此浏览器，可重试。';
+  } finally {
+    postingStudy = false;
+    submitButton.disabled = false;
+  }
+}
+
 function renderTests() {
   const test = tests.history.find(run => run.id === selectedTest) || tests.history[0];
-  const intro = `<p class="eyebrow">个人基线</p><h1>测试记录</h1>
+  const intro = studyPage
+    ? `<p class="eyebrow">固定卷 ${STUDY_FORM.code}</p><h1>固定卷结果</h1><p class="lede">本次成绩仅供个人记录，提交由你选择。</p>`
+    : `<p class="eyebrow">个人基线</p><h1>测试记录</h1>
     <p class="lede">同版本首测作为个人基线。复测使用同规格随机新题，适合在同一设备上比较多次结果。</p>
     <div class="game-controls left">${button('test', tests.current ? '继续测试' : '开始测试', 'primary')}</div>`;
   if (!test) {
@@ -328,11 +412,11 @@ function renderTests() {
   const summary = testSummary(test.rounds);
   const total = testSize(test.spec);
   app.innerHTML = `<section class="interior">${intro}
-    <div class="section-head records-head test-history">
+    ${studyPage ? studySubmission(test) : `<div class="section-head records-head test-history">
       <h2>本次结果</h2>
       <select id="test-history" aria-label="选择测试日期">${tests.history.map((run, i) => `<option value="${run.id}" ${run.id === test.id ? 'selected' : ''}>第 ${tests.history.length - i} 次 · ${testDate(run.date)}</option>`).join('')}</select>
-    </div>
-    <p class="lede test-run-note">第 ${test.spec.version} 版 · ${LEVELS[test.spec.level]} · 每项 ${test.spec.perTask} 题 · 暂停 ${test.pauses} 次 · ${isFirst ? '本次为首测' : '对照首测 ' + testDate(baseline.date)}</p>
+    </div>`}
+    <p class="lede test-run-note">${studyPage ? '固定卷 ' + STUDY_FORM.code : '第 ' + test.spec.version + ' 版'} · ${LEVELS[test.spec.level]} · 每项 ${test.spec.perTask} 题 · 暂停 ${test.pauses} 次${studyPage ? '' : ' · ' + (isFirst ? '本次为首测' : '对照首测 ' + testDate(baseline.date))}</p>
     <div class="metric-grid">
       <div><small>全对题数</small><strong>${summary.correct}/${total}</strong></div>
       <div><small>跳过题数</small><strong>${summary.skipped}</strong></div>
@@ -364,7 +448,7 @@ function makeRound() {
 
 function puzzle() {
   if (roundRef !== active.round) {
-    roundPuzzle = makePuzzle(active.task, active.level, active.round.seed, active.round.scale);
+    roundPuzzle = studyPage ? STUDY_FORM.items[active.studyIndex].puzzle : makePuzzle(active.task, active.level, active.round.seed, active.round.scale);
     roundRef = active.round;
   }
   return roundPuzzle;
@@ -414,16 +498,23 @@ function startReplay(record) {
 function startTest() {
   pauseReview();
   leaveGame();
-  tests.current ||= {id: stamp() + '-' + randomSeed(), spec: {...TEST_SPEC}, rounds: [], pauses: 0};
+  tests.current ||= {
+    id: studyPage ? crypto.randomUUID() : stamp() + '-' + randomSeed(),
+    spec: {...TEST_SPEC}, rounds: [], pauses: 0,
+  };
   view = 'game';
   loadTestRound();
 }
 
 function loadTestRound() {
   const test = tests.current;
-  const task = TASKS[Math.floor(test.rounds.length / test.spec.perTask)];
-  test.state ||= {mode: 'test', task: task.key, level: test.spec.level};
+  const item = studyPage ? STUDY_FORM.items[test.rounds.length] : null;
+  test.state ||= {mode: 'test', task: item?.task ?? TASKS[Math.floor(test.rounds.length / test.spec.perTask)].key, level: test.spec.level};
   active = test.state;
+  if (studyPage && !active.round) {
+    active.studyIndex = test.rounds.length;
+    active.round = {...makeRound(), seed: item.seed};
+  }
   setupRound();
   runningAt = Date.now();
   save();
@@ -539,8 +630,11 @@ function pausePractice() {
   if (runningAt && active.mode === 'test' && ['answer', 'expose', 'recall'].includes(active.round.phase)) {
     tests.current.pauses++;
     if (active.round.phase === 'expose') {
-      closeFlash();
-      resetPuzzle(false);
+      if (studyPage) finishRound(false, '曝光中断', true, {interrupted: true});
+      else {
+        closeFlash();
+        resetPuzzle(false);
+      }
     }
   }
   closeFlash();
@@ -570,7 +664,7 @@ function navigate(destination) {
   if (destination !== 'records') pauseReview();
   if (active?.mode === 'mock') syncMock();
   leaveGame();
-  view = destination;
+  view = studyPage && destination === 'home' ? 'study' : destination;
   showView();
 }
 
@@ -817,7 +911,7 @@ function renderGame() {
   const task = taskBy(active.task);
   const {round: r} = active;
   const test = active.mode === 'test' ? tests.current : null;
-  const mode = test ? '基准测试' : active.mode === 'mock' ? '计时模拟 · ' + (data.mock.segment + 1) + '/5'
+  const mode = test ? (studyPage ? '固定卷 ' + STUDY_FORM.code : '基准测试') : active.mode === 'mock' ? '计时模拟 · ' + (data.mock.segment + 1) + '/5'
     : active.mode === 'replay' ? '原题重练' : '专项训练';
   const practice = active.mode === 'practice';
   const s = practice ? stats(practiceAttempts(active.task, active.level)) : null;
@@ -1215,7 +1309,7 @@ document.addEventListener('click', event => {
     case 'launch': startPractice(task, Number(level)); break;
     case 'replay': startReplay(data.rounds.find(r => r.id === id)); break;
     case 'test':
-      if (tests.current) startTest();
+      if (studyPage || tests.current) startTest();
       else openPanel('基准测试', `<p>共 ${testSize(TEST_SPEC)} 题，五项各 ${TEST_SPEC.perTask} 题。统一用进阶档，一秒快门固定曝光 1 秒。</p>
         <p>按题推进，可以跳过或暂停。成绩在交卷后显示，复测使用相同出题规格。</p>
         <div class="game-controls left">${button('confirm-test', '开始答题', 'primary')}${button('close', '返回')}</div>`);
@@ -1255,6 +1349,11 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('submit', event => {
+  if (event.target.id === 'study-submit-form') {
+    event.preventDefault();
+    void sendStudy(event.target);
+    return;
+  }
   if (event.target.id !== 'settings-form') return;
   event.preventDefault();
   settingsFromForm(event.target);
