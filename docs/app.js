@@ -748,9 +748,15 @@ function wallHtml(p, r) {
         klass + (i % p.n % 3 === 0 ? ' group-left' : '') + (Math.floor(i / p.n) % 3 === 0 ? ' group-top' : ''), false, selected);
     }));
   }
+  const comparison = done && p.answer.some(i => p.right[i] >= CUBE.length) ? `<div class="wall-comparison">
+    <p>差异色块（左 → 右）</p>
+    <ul>${p.answer.map(i => `<li><b>${coord(i, p.n)}</b>
+      <span class="wall-swatch" style="--tile:${colors[p.left[i]]}"></span><span aria-hidden="true">→</span>
+      <span class="wall-swatch" style="--tile:${colors[p.right[i]]}"></span></li>`).join('')}</ul>
+    </div>` : '';
   return `<div class="board-pair wall-pair">
     <div><h3>原图</h3>${board(false)}</div><div><h3>${done ? '差异位置' : '对照墙'}</h3>${board(true)}</div>
-    </div><div class="game-controls"><span>差异 ${p.answer.length} 处 · 已标 ${r.selected.length} 处</span>
+    </div>${comparison}<div class="game-controls"><span>差异 ${p.answer.length} 处 · 已标 ${r.selected.length} 处</span>
     ${done ? '' : button('submit', '提交', 'primary', !r.selected.length)}</div>`;
 }
 

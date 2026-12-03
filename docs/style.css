@@ -233,7 +233,12 @@ select { background: #fff; border: 1px solid #cbc0d8; padding: 7px 10px; border-
 .wall-grid .cell { border-radius: 1px; }
 .wall-grid .group-left { box-shadow: inset 2px 0 #29223577; }
 .wall-grid .group-top { outline: 1px solid #29223577; outline-offset: 1px; }
-.wall-grid button:hover { filter: brightness(.87); }
+.wall-grid button:hover:not(:focus-visible) { outline: 2px solid #292235; outline-offset: -2px; }
+.wall-comparison { margin-top: 14px; text-align: center; }
+.wall-comparison p { color: var(--muted); font-size: .88rem; }
+.wall-comparison ul { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 0; margin: 6px 0 0; }
+.wall-comparison li { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; }
+.wall-swatch { display: inline-block; width: 26px; height: 26px; background: var(--tile); border: 1px solid #292235; border-radius: 3px; }
 .cell.picked::after, .cell.answer-cell::after, .cell.miss-cell::after {
   content: ""; position: absolute; inset: 0; border: 2px solid #171025;
   box-shadow: inset 0 0 0 2px #fff; pointer-events: none;

@@ -21,7 +21,7 @@ function shuffle(rnd, items) {
 }
 
 const CUBE = ['#f17783', '#f8b569', '#eadd75', '#74c997', '#709cdb', '#ddd8ee'];
-const SIMILAR = ['#f18d95', '#f7c07d', '#e8d087', '#7dc7ac', '#8599df', '#c7bddb'];
+const SIMILAR = ['#ffc2d0', '#d08037', '#beaa28', '#c5f6d6', '#b1cdf8', '#aa96c2'];
 const INKS = [
   ['#f297d6', '●', '粉'],
   ['#75d6d2', '◆', '青'],
